@@ -240,6 +240,12 @@ function decideGhost( game, g ) {
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
 
+  // En modo asustado, movimiento aleatorio (sin invertir salvo callejón).
+  if ( isFrightened( game, g ) ) {
+    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+    return;
+  }
+
   const target = ghostTarget( game, g );
   let best = choices[ 0 ];
   let bestDist = Infinity;
@@ -286,9 +292,10 @@ function moveGhost( game, g ) {
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
 
+  const speed = isFrightened( game, g ) ? FRIGHTENED_SPEED : g.speed;
   const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
+  g.x += d.x * speed;
+  g.y += d.y * speed;
   wrapTunnel( g, width );
 }
 
@@ -306,6 +313,10 @@ function resetPositions( game ) {
     g.exiting = true;
     g.releaseIn = i * GHOST_RELEASE_DELAY;
   } );
+}
+
+function isFrightened( game, g ) {
+  return game.powerTimer > 0 && !g.exiting && g.releaseIn === 0;
 }
 
 function collides( a, b ) {
