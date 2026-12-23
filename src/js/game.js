@@ -12,6 +12,7 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const GHOST_RELEASE_DELAY = 50; // frames entre salidas de la pen (orden del roster)
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -36,12 +37,14 @@ function createGame() {
       nextDir: null,
       speed: PACMAN_SPEED,
     },
-    ghosts: GHOST_STARTS.map( ( g ) => ( {
+    ghosts: GHOST_STARTS.map( ( g, i ) => ( {
       x: g.x,
       y: g.y,
       dir: 'up',
       speed: GHOST_SPEED,
       kind: g.kind,
+      exiting: true,
+      releaseIn: i * GHOST_RELEASE_DELAY,
     } ) ),
   };
 }
@@ -123,6 +126,10 @@ function tileAhead( p, n ) {
 }
 
 function ghostTarget( game, g ) {
+  if ( g.exiting ) {
+    return { x: GHOST_EXIT.x, y: GHOST_EXIT.y };
+  }
+
   const p = game.pacman;
   const px = Math.round( p.x );
   const py = Math.round( p.y );
@@ -225,7 +232,8 @@ function decideGhost( game, g ) {
       else if ( nx >= grid[ 0 ].length ) nx -= grid[ 0 ].length;
     }
     let dist;
-    if ( g.kind === 'blinky' ) {
+    // Mientras sale de la pen usa BFS para no quedarse atrapado; fuera, solo blinky usa BFS.
+    if ( g.exiting || g.kind === 'blinky' ) {
       dist = bfsDistance( grid, { x: nx, y: ny }, target, 'ghost' );
       if ( dist === Infinity ) dist = manhattan( nx, ny, target.x, target.y );
     } else {
@@ -243,9 +251,17 @@ function moveGhost( game, g ) {
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
+  if ( g.releaseIn > 0 ) {
+    g.releaseIn--;
+    return;
+  }
+
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
+    if ( g.exiting && g.x === GHOST_EXIT.x && g.y === GHOST_EXIT.y ) {
+      g.exiting = false;
+    }
     decideGhost( game, g );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
@@ -263,9 +279,12 @@ function resetPositions( game ) {
   p.dir = 'left';
   p.nextDir = null;
   game.ghosts.forEach( ( g, i ) => {
-    g.x = GHOST_STARTS[ i ].x;
-    g.y = GHOST_STARTS[ i ].y;
+    const start = GHOST_STARTS[ i ];
+    g.x = start.x;
+    g.y = start.y;
     g.dir = 'up';
+    g.exiting = true;
+    g.releaseIn = i * GHOST_RELEASE_DELAY;
   } );
 }
 
