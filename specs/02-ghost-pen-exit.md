@@ -1,6 +1,6 @@
 # SPEC 02 — Salida de fantasmas desde la pen al mapa
 
-> **Status:** Borrador
+> **Status:** Aprovado
 > **Depends on:** SPEC 01
 > **Date:** 2026-12-23
 > **Objective:** Hacer que los cuatro fantasmas aparezcan en el mapa, fuera de la pen, al iniciar la partida y al reiniciar tras perder una vida.
