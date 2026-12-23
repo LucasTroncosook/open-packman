@@ -156,6 +156,54 @@ function ghostTarget( game, g ) {
   return { x: px, y: py };
 }
 
+function wrapX( x, y, width ) {
+  if ( y === TUNNEL_ROW ) {
+    if ( x < 0 ) return x + width;
+    if ( x >= width ) return x - width;
+  }
+  return x;
+}
+
+function bfsDistance( grid, from, to, actor ) {
+  const H = grid.length;
+  const W = grid[ 0 ].length;
+  const sx = wrapX( Math.round( from.x ), Math.round( from.y ), W );
+  const sy = Math.round( from.y );
+  const tx = wrapX( Math.round( to.x ), Math.round( to.y ), W );
+  const ty = Math.round( to.y );
+
+  if ( sy < 0 || sy >= H || ty < 0 || ty >= H ) return Infinity;
+  if ( sx < 0 || sx >= W || tx < 0 || tx >= W ) return Infinity;
+  if ( isWall( grid, sx, sy, actor ) || isWall( grid, tx, ty, actor ) ) return Infinity;
+  if ( sx === tx && sy === ty ) return 0;
+
+  const visited = Array.from( { length: H }, () => Array( W ).fill( false ) );
+  const q = [ [ sx, sy, 0 ] ];
+  visited[ sy ][ sx ] = true;
+
+  for ( let head = 0; head < q.length; head++ ) {
+    const [ x, y, dist ] = q[ head ];
+    for ( const dir of Object.keys( DIRS ) ) {
+      const d = DIRS[ dir ];
+      let nx = x + d.x;
+      const ny = y + d.y;
+      if ( ny === TUNNEL_ROW ) {
+        if ( nx < 0 ) nx += W;
+        else if ( nx >= W ) nx -= W;
+      }
+      if ( ny < 0 || ny >= H || nx < 0 || nx >= W ) continue;
+      if ( visited[ ny ][ nx ] ) continue;
+      if ( isWall( grid, nx, ny, actor ) ) continue;
+      const nd = dist + 1;
+      if ( nx === tx && ny === ty ) return nd;
+      visited[ ny ][ nx ] = true;
+      q.push( [ nx, ny, nd ] );
+    }
+  }
+
+  return Infinity;
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
 
@@ -170,9 +218,19 @@ function decideGhost( game, g ) {
   let bestDist = Infinity;
   for ( const dir of choices ) {
     const d = DIRS[ dir ];
-    const nx = g.x + d.x;
-    const ny = g.y + d.y;
-    const dist = manhattan( nx, ny, target.x, target.y );
+    let nx = Math.round( g.x ) + d.x;
+    const ny = Math.round( g.y ) + d.y;
+    if ( ny === TUNNEL_ROW ) {
+      if ( nx < 0 ) nx += grid[ 0 ].length;
+      else if ( nx >= grid[ 0 ].length ) nx -= grid[ 0 ].length;
+    }
+    let dist;
+    if ( g.kind === 'blinky' ) {
+      dist = bfsDistance( grid, { x: nx, y: ny }, target, 'ghost' );
+      if ( dist === Infinity ) dist = manhattan( nx, ny, target.x, target.y );
+    } else {
+      dist = manhattan( nx, ny, target.x, target.y );
+    }
     if ( dist < bestDist ) {
       bestDist = dist;
       best = dir;
