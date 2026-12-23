@@ -305,6 +305,7 @@ function resetPositions( game ) {
   p.y = PACMAN_START.y;
   p.dir = 'left';
   p.nextDir = null;
+  game.powerTimer = 0;
   game.ghosts.forEach( ( g, i ) => {
     const start = GHOST_STARTS[ i ];
     g.x = start.x;
@@ -327,17 +328,33 @@ function update( game ) {
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
-  for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+  for ( let i = 0; i < game.ghosts.length; i++ ) {
+    const g = game.ghosts[ i ];
+    if ( !collides( game.pacman, g ) ) continue;
+
+    if ( isFrightened( game, g ) ) {
+      // Comer fantasma asustado: puntos + respawn en la pen (sale inmediato).
+      game.score += GHOST_EAT_SCORE;
+      const start = GHOST_STARTS[ i ];
+      g.x = start.x;
+      g.y = start.y;
+      g.dir = 'up';
+      g.exiting = true;
+      g.releaseIn = 0;
+      continue;
     }
+
+    // Fantasma no vulnerable: pierde vida y resetea posiciones.
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+    break;
   }
+
+  if ( game.powerTimer > 0 ) game.powerTimer--;
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
 }
