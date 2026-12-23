@@ -13,6 +13,10 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 const GHOST_RELEASE_DELAY = 50; // frames entre salidas de la pen (orden del roster)
+const FRIGHTENED_DURATION = 360; // frames (~6s a 60fps)
+const FRIGHTENED_SPEED = 0.05;   // 1/20 celda/frame (alineación cada 20 frames)
+const GHOST_EAT_SCORE = 200;
+const POWER_PELLET_SCORE = 10;
 
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
@@ -22,7 +26,7 @@ function createGame() {
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
 
   let dots = 0;
-  for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
+  for ( const row of grid ) for ( const v of row ) if ( v === 2 || v === 4 ) dots++;
 
   return {
     state: 'start',
@@ -30,6 +34,7 @@ function createGame() {
     lives: 3,
     dotsRemaining: dots,
     grid,
+    powerTimer: 0, // frames restantes de modo asustado; 0 = inactivo
     pacman: {
       x: PACMAN_START.x,
       y: PACMAN_START.y,
@@ -102,6 +107,21 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+    }
+    // Comer power pellet: activa/reinicia modo asustado e invierte fantasmas vulnerables.
+    if ( grid[ p.y ][ p.x ] === 4 ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.score += POWER_PELLET_SCORE;
+      game.dotsRemaining--;
+      game.powerTimer = FRIGHTENED_DURATION;
+      for ( const g of game.ghosts ) {
+        if ( g.exiting || g.releaseIn > 0 ) continue;
+        const rev = OPPOSITE[ g.dir ];
+        // Invertir solo si el reverso es transitable; si no, decideGhost lo resolvera.
+        if ( rev && canMove( grid, Math.round( g.x ), Math.round( g.y ), rev, 'ghost' ) ) {
+          g.dir = rev;
+        }
+      }
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -220,6 +240,12 @@ function decideGhost( game, g ) {
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
 
+  // En modo asustado, movimiento aleatorio (sin invertir salvo callejón).
+  if ( isFrightened( game, g ) ) {
+    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+    return;
+  }
+
   const target = ghostTarget( game, g );
   let best = choices[ 0 ];
   let bestDist = Infinity;
@@ -266,9 +292,10 @@ function moveGhost( game, g ) {
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
   }
 
+  const speed = isFrightened( game, g ) ? FRIGHTENED_SPEED : g.speed;
   const d = DIRS[ g.dir ];
-  g.x += d.x * g.speed;
-  g.y += d.y * g.speed;
+  g.x += d.x * speed;
+  g.y += d.y * speed;
   wrapTunnel( g, width );
 }
 
@@ -278,6 +305,7 @@ function resetPositions( game ) {
   p.y = PACMAN_START.y;
   p.dir = 'left';
   p.nextDir = null;
+  game.powerTimer = 0;
   game.ghosts.forEach( ( g, i ) => {
     const start = GHOST_STARTS[ i ];
     g.x = start.x;
@@ -288,6 +316,10 @@ function resetPositions( game ) {
   } );
 }
 
+function isFrightened( game, g ) {
+  return game.powerTimer > 0 && !g.exiting && g.releaseIn === 0;
+}
+
 function collides( a, b ) {
   return Math.abs( a.x - b.x ) < 0.5 && Math.abs( a.y - b.y ) < 0.5;
 }
@@ -296,17 +328,33 @@ function update( game ) {
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
-  for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
-      }
-      resetPositions( game );
-      break;
+  for ( let i = 0; i < game.ghosts.length; i++ ) {
+    const g = game.ghosts[ i ];
+    if ( !collides( game.pacman, g ) ) continue;
+
+    if ( isFrightened( game, g ) ) {
+      // Comer fantasma asustado: puntos + respawn en la pen (sale inmediato).
+      game.score += GHOST_EAT_SCORE;
+      const start = GHOST_STARTS[ i ];
+      g.x = start.x;
+      g.y = start.y;
+      g.dir = 'up';
+      g.exiting = true;
+      g.releaseIn = 0;
+      continue;
     }
+
+    // Fantasma no vulnerable: pierde vida y resetea posiciones.
+    game.lives--;
+    if ( game.lives <= 0 ) {
+      game.state = 'lost';
+      return;
+    }
+    resetPositions( game );
+    break;
   }
+
+  if ( game.powerTimer > 0 ) game.powerTimer--;
 
   if ( game.dotsRemaining <= 0 ) game.state = 'won';
 }

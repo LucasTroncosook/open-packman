@@ -5,6 +5,9 @@ const TILE = 20;
 const WALL_COLOR = '#2121ff';
 const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
+const POWER_DOT_RADIUS = 6;
+const FRIGHTENED_COLOR = '#2121de';
+const FRIGHTENED_EYE_COLOR = '#ffffff';
 
 function cellCenter( x, y ) {
   return { cx: x * TILE + TILE / 2, cy: y * TILE + TILE / 2 };
@@ -70,10 +73,11 @@ function drawDots( ctx, grid ) {
   ctx.fillStyle = DOT_COLOR;
   for ( let y = 0; y < grid.length; y++ ) {
     for ( let x = 0; x < grid[ 0 ].length; x++ ) {
-      if ( grid[ y ][ x ] !== 2 ) continue;
+      const v = grid[ y ][ x ];
+      if ( v !== 2 && v !== 4 ) continue;
       const { cx, cy } = cellCenter( x, y );
       ctx.beginPath();
-      ctx.arc( cx, cy, 2.5, 0, Math.PI * 2 );
+      ctx.arc( cx, cy, v === 4 ? POWER_DOT_RADIUS : 2.5, 0, Math.PI * 2 );
       ctx.fill();
     }
   }
@@ -98,7 +102,7 @@ function drawPacman( ctx, p, frame ) {
   ctx.fill();
 }
 
-function drawGhost( ctx, g, color ) {
+function drawGhost( ctx, g, color, frightened ) {
   const { cx, cy } = cellCenter( g.x, g.y );
   const r = TILE / 2 - 1;
   const top = cy - r;
@@ -106,7 +110,7 @@ function drawGhost( ctx, g, color ) {
   const left = cx - r;
   const right = cx + r;
 
-  ctx.fillStyle = color;
+  ctx.fillStyle = frightened ? FRIGHTENED_COLOR : color;
   ctx.beginPath();
   ctx.arc( cx, cy - 1, r, Math.PI, 0, false ); // cabeza
   ctx.lineTo( right, bottom );
@@ -117,6 +121,17 @@ function drawGhost( ctx, g, color ) {
   ctx.lineTo( left, bottom );
   ctx.closePath();
   ctx.fill();
+
+  if ( frightened ) {
+    // Ojos/pupilas blancos simples (sin iris azul) en modo asustado.
+    for ( const off of [ -3.5, 3.5 ] ) {
+      ctx.fillStyle = FRIGHTENED_EYE_COLOR;
+      ctx.beginPath();
+      ctx.arc( cx + off, cy - 1, 2, 0, Math.PI * 2 );
+      ctx.fill();
+    }
+    return;
+  }
 
   // ojos mirando segun direccion
   const dir = DIRS[ g.dir ] || { x: 0, y: 0 };
@@ -151,6 +166,10 @@ const GHOST_COLORS = {
   clyde: '#ffb852',
 };
 
+function isFrightenedRender( game, g ) {
+  return game.powerTimer > 0 && !g.exiting && g.releaseIn === 0;
+}
+
 function draw( ctx, game, frame ) {
   const grid = game.grid;
   const W = grid[ 0 ].length;
@@ -163,7 +182,9 @@ function draw( ctx, game, frame ) {
   drawDoor( ctx, grid );
   drawDots( ctx, grid );
   drawPacman( ctx, game.pacman, frame );
-  game.ghosts.forEach( ( g ) => drawGhost( ctx, g, GHOST_COLORS[ g.kind ] || '#ff0000' ) );
+  game.ghosts.forEach( ( g ) =>
+    drawGhost( ctx, g, GHOST_COLORS[ g.kind ] || '#ff0000', isFrightenedRender( game, g ) )
+  );
   drawHUD( ctx, game, W );
 }
 
