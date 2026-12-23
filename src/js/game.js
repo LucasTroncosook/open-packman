@@ -108,6 +108,21 @@ function movePacman( game ) {
       game.score += 10;
       game.dotsRemaining--;
     }
+    // Comer power pellet: activa/reinicia modo asustado e invierte fantasmas vulnerables.
+    if ( grid[ p.y ][ p.x ] === 4 ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.score += POWER_PELLET_SCORE;
+      game.dotsRemaining--;
+      game.powerTimer = FRIGHTENED_DURATION;
+      for ( const g of game.ghosts ) {
+        if ( g.exiting || g.releaseIn > 0 ) continue;
+        const rev = OPPOSITE[ g.dir ];
+        // Invertir solo si el reverso es transitable; si no, decideGhost lo resolvera.
+        if ( rev && canMove( grid, Math.round( g.x ), Math.round( g.y ), rev, 'ghost' ) ) {
+          g.dir = rev;
+        }
+      }
+    }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
   }
