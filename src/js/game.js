@@ -110,9 +110,102 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
+function manhattan( ax, ay, bx, by ) {
+  return Math.abs( ax - bx ) + Math.abs( ay - by );
+}
+
+function tileAhead( p, n ) {
+  const d = DIRS[ p.dir ] || DIRS.left;
+  return {
+    x: Math.round( p.x ) + d.x * n,
+    y: Math.round( p.y ) + d.y * n,
+  };
+}
+
+function ghostTarget( game, g ) {
+  const p = game.pacman;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
+
+  if ( g.kind === 'blinky' ) {
+    return { x: px, y: py };
+  }
+
+  if ( g.kind === 'pinky' ) {
+    return tileAhead( p, 4 );
+  }
+
+  if ( g.kind === 'inky' ) {
+    const ahead2 = tileAhead( p, 2 );
+    const blinky = game.ghosts.find( ( ghost ) => ghost.kind === 'blinky' );
+    const bx = blinky ? Math.round( blinky.x ) : px;
+    const by = blinky ? Math.round( blinky.y ) : py;
+    return {
+      x: ahead2.x * 2 - bx,
+      y: ahead2.y * 2 - by,
+    };
+  }
+
+  if ( g.kind === 'clyde' ) {
+    const gx = Math.round( g.x );
+    const gy = Math.round( g.y );
+    if ( manhattan( gx, gy, px, py ) > 8 ) return { x: px, y: py };
+    return { x: 1, y: 29 };
+  }
+
+  return { x: px, y: py };
+}
+
+function wrapX( x, y, width ) {
+  if ( y === TUNNEL_ROW ) {
+    if ( x < 0 ) return x + width;
+    if ( x >= width ) return x - width;
+  }
+  return x;
+}
+
+function bfsDistance( grid, from, to, actor ) {
+  const H = grid.length;
+  const W = grid[ 0 ].length;
+  const sx = wrapX( Math.round( from.x ), Math.round( from.y ), W );
+  const sy = Math.round( from.y );
+  const tx = wrapX( Math.round( to.x ), Math.round( to.y ), W );
+  const ty = Math.round( to.y );
+
+  if ( sy < 0 || sy >= H || ty < 0 || ty >= H ) return Infinity;
+  if ( sx < 0 || sx >= W || tx < 0 || tx >= W ) return Infinity;
+  if ( isWall( grid, sx, sy, actor ) || isWall( grid, tx, ty, actor ) ) return Infinity;
+  if ( sx === tx && sy === ty ) return 0;
+
+  const visited = Array.from( { length: H }, () => Array( W ).fill( false ) );
+  const q = [ [ sx, sy, 0 ] ];
+  visited[ sy ][ sx ] = true;
+
+  for ( let head = 0; head < q.length; head++ ) {
+    const [ x, y, dist ] = q[ head ];
+    for ( const dir of Object.keys( DIRS ) ) {
+      const d = DIRS[ dir ];
+      let nx = x + d.x;
+      const ny = y + d.y;
+      if ( ny === TUNNEL_ROW ) {
+        if ( nx < 0 ) nx += W;
+        else if ( nx >= W ) nx -= W;
+      }
+      if ( ny < 0 || ny >= H || nx < 0 || nx >= W ) continue;
+      if ( visited[ ny ][ nx ] ) continue;
+      if ( isWall( grid, nx, ny, actor ) ) continue;
+      const nd = dist + 1;
+      if ( nx === tx && ny === ty ) return nd;
+      visited[ ny ][ nx ] = true;
+      q.push( [ nx, ny, nd ] );
+    }
+  }
+
+  return Infinity;
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
-  const p = game.pacman;
 
   const options = Object.keys( DIRS ).filter(
     ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
@@ -120,25 +213,30 @@ function decideGhost( game, g ) {
   // Sin salida (callejon): permitir el giro de 180.
   const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
 
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
+  const target = ghostTarget( game, g );
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    let nx = Math.round( g.x ) + d.x;
+    const ny = Math.round( g.y ) + d.y;
+    if ( ny === TUNNEL_ROW ) {
+      if ( nx < 0 ) nx += grid[ 0 ].length;
+      else if ( nx >= grid[ 0 ].length ) nx -= grid[ 0 ].length;
     }
-    g.dir = best;
-  } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+    let dist;
+    if ( g.kind === 'blinky' ) {
+      dist = bfsDistance( grid, { x: nx, y: ny }, target, 'ghost' );
+      if ( dist === Infinity ) dist = manhattan( nx, ny, target.x, target.y );
+    } else {
+      dist = manhattan( nx, ny, target.x, target.y );
+    }
+    if ( dist < bestDist ) {
+      bestDist = dist;
+      best = dir;
+    }
   }
+  g.dir = best;
 }
 
 function moveGhost( game, g ) {
