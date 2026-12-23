@@ -57,8 +57,10 @@ const GHOST_STARTS = [
   { x: 12, y: 14, kind: 'inky' },   // flanqueador
   { x: 15, y: 14, kind: 'clyde' },  // timido
 ];
+const GHOST_EXIT = { x: 13, y: 11 };
 
 window.MAZE = MAZE;
 window.TUNNEL_ROW = TUNNEL_ROW;
 window.PACMAN_START = PACMAN_START;
 window.GHOST_STARTS = GHOST_STARTS;
+window.GHOST_EXIT = GHOST_EXIT;
